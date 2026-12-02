@@ -319,3 +319,26 @@ def test_retry_limit_is_enforced_when_both_workers_are_offline():
             assert result.error.startswith(f'{submitted.analysis_id}:0:')
             assert result.error.count(missing[0]) == 2
             assert result.error.count(missing[1]) == 1
+
+
+def test_adaptive_batches_preserve_findings_and_use_both_workers():
+    first, second, coord = [f'127.0.0.1:{freeport()}' for _ in range(3)]
+    commands = [
+        ['worker', '--id', 'first', '--bind', first],
+        ['worker', '--id', 'second', '--bind', second],
+        ['coordinator', '--id', 'coord', '--bind', coord, '--priority', '20',
+         '--workers', f'{first},{second}', '--batch-size', 'auto'],
+    ]
+    with processes(commands):
+        for address in (first, second, coord):
+            ready(address)
+        contents = [f'FAILED tests/test_{i}.py' for i in range(40)]
+        for _ in range(2):
+            submitted = submit_to_elected_coordinator(coord, contents)
+            result = wait_done(coord, submitted.analysis_id)
+            assert result.state == pb.ANALYSIS_COMPLETED, result.error
+            assert {item.worker_id for item in result.findings} == {'first', 'second'}
+            assert len(result.findings) == len(contents)
+            assert {item.evidence[0] for item in result.findings} == {
+                f'line {i}: {line}' for i, line in enumerate(contents, 1)
+            }

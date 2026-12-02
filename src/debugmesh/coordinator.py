@@ -32,7 +32,9 @@ class Coordinator(Node, rpc.CoordinatorServiceServicer, rpc.ElectionServiceServi
         self.address=address
         self.priority=priority
         self.peers=peers  # list of (node_id, priority, address)
-        self.workers=workers  # list of network addresses
+        self.workers=tuple(workers)
+        if batch_size is not None and batch_size < 1:
+            raise ValueError("batch_size must be >= 1 or None (adaptive)")
         self.batch_size=batch_size
         self.worker_timeout=worker_timeout
         self.election_timeout=election_timeout
@@ -50,6 +52,15 @@ class Coordinator(Node, rpc.CoordinatorServiceServicer, rpc.ElectionServiceServi
         self._analysis_pool=ThreadPoolExecutor(max_workers=4,thread_name_prefix='analysis')
         self._rpc_pool=ThreadPoolExecutor(max_workers=max(8,len(workers)*4),thread_name_prefix='worker-rpc')
         self._stop=threading.Event()
+        # gRPC Python channels support concurrent calls and reconnect after a
+        # worker restart. Keep one channel (and stub) per configured endpoint.
+        self._worker_channels = {
+            addr: grpc.insecure_channel(addr) for addr in dict.fromkeys(self.workers)
+        }
+        self._worker_stubs = {
+            addr: rpc.WorkerServiceStub(channel)
+            for addr, channel in self._worker_channels.items()
+        }
 
     def _peer(self, address):
         return rpc.ElectionServiceStub(grpc.insecure_channel(address))
@@ -86,14 +97,23 @@ class Coordinator(Node, rpc.CoordinatorServiceServicer, rpc.ElectionServiceServi
                 context.abort(grpc.StatusCode.NOT_FOUND,'Analysis not found')
             return pb.GetAnalysisStatusResponse(meta=self.send(request.meta.request_id),analysis_id=request.analysis_id, state=job['state'], findings=list(job['findings']),error=job['error'])
 
+    def _batch_width(self, line_count):
+        if self.batch_size is not None:
+            return self.batch_size
+        # Aim for four waves of work per worker to balance stragglers,
+        # but cap chunk size to bound an individual task and retry cost.
+        waves = max(1, len(self.workers) * 4)
+        return max(3, min(256, (line_count + waves - 1) // waves))
+
     def _process(self,analysis_id,lines):
         with self._lock: self._jobs[analysis_id]['state']=pb.ANALYSIS_RUNNING
         if not self.workers:
             with self._lock:self._jobs[analysis_id].update(state=pb.ANALYSIS_FAILED,error='No workers configured')
             return
-        batches=[lines[i:i+self.batch_size] for i in range(0,len(lines),self.batch_size)]
+        width = self._batch_width(len(lines))
         futures={}
-        for i,batch in enumerate(batches):
+        for i, start in enumerate(range(0, len(lines), width)):
+            batch = lines[start:start + width]
             start_index=i%len(self.workers)
             task_id=f'{analysis_id}:{i}'
             futures[self._rpc_pool.submit(
@@ -144,15 +164,14 @@ class Coordinator(Node, rpc.CoordinatorServiceServicer, rpc.ElectionServiceServi
         raise TaskDispatchError('No attempts performed')
 
     def _send_task(self,address,task_id,analysis_id,lines,attempt=1):
-        with grpc.insecure_channel(address) as ch:
-            stub=rpc.WorkerServiceStub(ch)
-            req=pb.AssignTaskRequest(meta=self.send(),analysis_id=analysis_id,
-                                     task_id=task_id,attempt=attempt,lines=lines)
-            reply=stub.AssignTask(req,timeout=self.worker_timeout)
-            self.receive(reply.meta)
-            if reply.task_id!=task_id:
-                raise TaskDispatchError('Worker returned a different task_id')
-            return list(reply.findings)
+        stub = self._worker_stubs[address]
+        req = pb.AssignTaskRequest(meta=self.send(), analysis_id=analysis_id,
+                                   task_id=task_id, attempt=attempt, lines=lines)
+        reply = stub.AssignTask(req, timeout=self.worker_timeout)
+        self.receive(reply.meta)
+        if reply.task_id != task_id:
+            raise TaskDispatchError('Worker returned a different task_id')
+        return list(reply.findings)
 
     # Election is intentionally not distributed consensus. Safety requires a
     # trusted local network without network partitions (see architecture docs).
@@ -269,6 +288,8 @@ class Coordinator(Node, rpc.CoordinatorServiceServicer, rpc.ElectionServiceServi
         self._stop.set()
         self._analysis_pool.shutdown(wait=False,cancel_futures=True)
         self._rpc_pool.shutdown(wait=False,cancel_futures=True)
+        for channel in self._worker_channels.values():
+            channel.close()
 
 
 def serve_coordinator(node_id,address,priority,peers,workers,batch_size=3,worker_timeout=3,election_timeout=0.8,max_task_attempts=3):
