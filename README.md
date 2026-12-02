@@ -110,3 +110,8 @@ Ferramentas de IA podem auxiliar a escrita, mas textos praticamente gerados de f
 ## Execução da primeira entrega (MVP)
 
 [Guia completo de instalação, execução e testes](README-entrega1.md). Implementação: `src/debugmesh/`, contrato gRPC: `proto/debugmesh/v1/debugmesh.proto`, relatório: `docs/relatorio-entrega1.tex`.
+
+## Execução da entrega final
+
+- [Guia da Entrega 2: execução, falhas e demonstração](docs/entrega2.md)
+- [Benchmark reproduzível e interpretação](docs/benchmark-entrega2.md)
