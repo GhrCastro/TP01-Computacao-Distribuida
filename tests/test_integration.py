@@ -261,3 +261,84 @@ def test_election_rejects_mismatched_candidate_priority():
                     meta=pb.Envelope(sender_id='low',logical_timestamp=4),
                     candidate_priority=99),timeout=2)
             assert exc.value.code()==grpc.StatusCode.INVALID_ARGUMENT
+
+
+def submit_to_elected_coordinator(address, lines):
+    deadline = time.monotonic() + 4
+    while True:
+        try:
+            return submit(address, lines)
+        except grpc.RpcError as exc:
+            if exc.code() != grpc.StatusCode.FAILED_PRECONDITION or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
+@pytest.mark.parametrize("failure", ["stopped_worker", "deadline"])
+def test_worker_reassignment_returns_one_result(failure):
+    first, second, coord = [f'127.0.0.1:{freeport()}' for _ in range(3)]
+    delay = '1.5' if failure == 'deadline' else '0'
+    commands = [
+        ['worker', '--id', 'first', '--bind', first, '--delay', delay],
+        ['worker', '--id', 'second', '--bind', second],
+        ['coordinator', '--id', 'coord', '--bind', coord, '--priority', '20',
+         '--workers', f'{first},{second}', '--batch-size', '1',
+         '--worker-timeout', '0.5', '--max-task-attempts', '2'],
+    ]
+    with processes(commands) as ps:
+        for address in (first, second, coord):
+            ready(address)
+        if failure == 'stopped_worker':
+            ps[0].terminate()
+            ps[0].wait(timeout=3)
+        submitted = submit_to_elected_coordinator(coord, ['FAILED tests/test_retry.py'])
+        result = wait_done(coord, submitted.analysis_id)
+        assert result.state == pb.ANALYSIS_COMPLETED, result.error
+        assert not result.error
+        [finding] = result.findings
+        assert finding.worker_id == 'second'
+        assert finding.task_id == f'{submitted.analysis_id}:0'
+        assert list(finding.evidence) == ['line 1: FAILED tests/test_retry.py']
+
+
+def test_retry_limit_is_enforced_when_both_workers_are_offline():
+    with socket.socket() as one, socket.socket() as two:
+        for endpoint in (one, two):
+            endpoint.bind(('127.0.0.1', 0))
+        missing = [f'127.0.0.1:{endpoint.getsockname()[1]}' for endpoint in (one, two)]
+        coord = f'127.0.0.1:{freeport()}'
+        command = ['coordinator', '--id', 'coord', '--bind', coord, '--priority', '20',
+                   '--workers', ','.join(missing), '--worker-timeout', '0.3',
+                   '--max-task-attempts', '3']
+        with processes([command]):
+            ready(coord)
+            submitted = submit_to_elected_coordinator(coord, ['FAILED tests/test_offline.py'])
+            result = wait_done(coord, submitted.analysis_id)
+            assert result.state == pb.ANALYSIS_FAILED
+            assert not result.findings
+            assert result.error.startswith(f'{submitted.analysis_id}:0:')
+            assert result.error.count(missing[0]) == 2
+            assert result.error.count(missing[1]) == 1
+
+
+def test_adaptive_batches_preserve_findings_and_use_both_workers():
+    first, second, coord = [f'127.0.0.1:{freeport()}' for _ in range(3)]
+    commands = [
+        ['worker', '--id', 'first', '--bind', first],
+        ['worker', '--id', 'second', '--bind', second],
+        ['coordinator', '--id', 'coord', '--bind', coord, '--priority', '20',
+         '--workers', f'{first},{second}', '--batch-size', 'auto'],
+    ]
+    with processes(commands):
+        for address in (first, second, coord):
+            ready(address)
+        contents = [f'FAILED tests/test_{i}.py' for i in range(40)]
+        for _ in range(2):
+            submitted = submit_to_elected_coordinator(coord, contents)
+            result = wait_done(coord, submitted.analysis_id)
+            assert result.state == pb.ANALYSIS_COMPLETED, result.error
+            assert {item.worker_id for item in result.findings} == {'first', 'second'}
+            assert len(result.findings) == len(contents)
+            assert {item.evidence[0] for item in result.findings} == {
+                f'line {i}: {line}' for i, line in enumerate(contents, 1)
+            }

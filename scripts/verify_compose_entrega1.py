@@ -174,11 +174,37 @@ def main() -> None:
 
     compose("stop", "worker-b")
     offline = submit_eventually(ADDR_A)
-    offline_status = wait_done(ADDR_A, offline.analysis_id)
-    assert offline_status.state == pb.ANALYSIS_FAILED, offline_status.state
-    assert "UNAVAILABLE" in offline_status.error or "DEADLINE_EXCEEDED" in offline_status.error, offline_status.error
-    record("worker_offline_is_reported_as_failed", error=offline_status.error)
-    compose("start", "worker-b")
+    recovered_worker = wait_done(ADDR_A, offline.analysis_id)
+    assert recovered_worker.state == pb.ANALYSIS_COMPLETED, recovered_worker.error
+    assert not recovered_worker.error
+    available = {f.worker_id for f in recovered_worker.findings}
+    assert available == {"worker-a", "worker-c"}, available
+    baseline = status(ADDR_A, initial.analysis_id)
+    assert sorted((f.category, tuple(f.evidence)) for f in recovered_worker.findings) == sorted(
+        (f.category, tuple(f.evidence)) for f in baseline.findings
+    ), "Retry changed or duplicated findings"
+    record("worker_offline_is_reassigned", workers=sorted(available),
+           findings=len(recovered_worker.findings))
+
+    compose("stop", "worker-a", "worker-c")
+    failed_job = submit_eventually(ADDR_A)
+    failed = wait_done(ADDR_A, failed_job.analysis_id)
+    assert failed.state == pb.ANALYSIS_FAILED, failed.state
+    assert "UNAVAILABLE" in failed.error or "DEADLINE_EXCEEDED" in failed.error, failed.error
+    record("all_workers_offline_is_reported_as_failed", error=failed.error)
+    compose("start", "worker-a", "worker-b", "worker-c")
+    # Compose start returns before all three workers are ready for RPC.
+    deadline = time.monotonic() + 20
+    while True:
+        probe = submit_eventually(ADDR_A)
+        probe_status = wait_done(ADDR_A, probe.analysis_id)
+        if probe_status.state == pb.ANALYSIS_COMPLETED and {
+            f.worker_id for f in probe_status.findings
+        } == {"worker-a", "worker-b", "worker-c"}:
+            break
+        if time.monotonic() >= deadline:
+            raise AssertionError("Workers did not return after restart")
+        time.sleep(0.2)
 
     compose("stop", "coordinator-a")
     recovered = submit_eventually(ADDR_B)

@@ -1,10 +1,10 @@
-name: DebugMesh Entrega 1 - testes e evidencias
+name: DebugMesh Entrega 2 - testes, benchmark e relatorio
 
 on:
   push:
-    branches: [main, release/primeira-entrega, fix/entrega1-integracao-ci]
+    branches: [main]
   pull_request:
-    branches: [main, release/primeira-entrega]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install
         run: python -m pip install -e '.[dev]'
-      - name: Test unit, gRPC, causal order, concurrency and election
+      - name: Test unit, gRPC, causal order, concurrency, election and retries
         shell: bash
         run: |
           set -euo pipefail
@@ -64,7 +64,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: entrega1-docker-evidencias
+          name: entrega2-docker-evidencias
           path: artifacts/entrega1-compose/
           if-no-files-found: warn
           retention-days: 30
@@ -81,23 +81,72 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends texlive-latex-extra texlive-fonts-recommended texlive-lang-portuguese poppler-utils
-      - name: Build SBC PDF and enforce maximum 4 pages
+      - name: Build SBC PDF and enforce maximum 6 pages
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p artifacts/relatorio
-          TEXINPUTS="docs/sbc//:" pdflatex -interaction=nonstopmode -halt-on-error -output-directory=artifacts/relatorio docs/relatorio-entrega1.tex 2>&1 | tee artifacts/relatorio/build.log
-          TEXINPUTS="docs/sbc//:" pdflatex -interaction=nonstopmode -halt-on-error -output-directory=artifacts/relatorio docs/relatorio-entrega1.tex >> artifacts/relatorio/build.log 2>&1
-          pdfinfo artifacts/relatorio/relatorio-entrega1.pdf > artifacts/relatorio/pdfinfo.txt
+          TEXINPUTS="docs/sbc//:" pdflatex -interaction=nonstopmode -halt-on-error -output-directory=artifacts/relatorio docs/relatorio-entrega2.tex 2>&1 | tee artifacts/relatorio/build.log
+          TEXINPUTS="docs/sbc//:" pdflatex -interaction=nonstopmode -halt-on-error -output-directory=artifacts/relatorio docs/relatorio-entrega2.tex >> artifacts/relatorio/build.log 2>&1
+          pdfinfo artifacts/relatorio/relatorio-entrega2.pdf > artifacts/relatorio/pdfinfo.txt
           pages="$(awk '/^Pages:/ { print $2 }' artifacts/relatorio/pdfinfo.txt)"
-          test -n "$pages" && test "$pages" -ge 1 && test "$pages" -le 4
-          printf 'Relatorio SBC compilado: %s paginas (limite: 4)\n' "$pages" | tee artifacts/relatorio/paginas.txt
-          printf '## Relatorio SBC\nPDF compilado: **%s paginas** (maximo: 4).\n' "$pages" >> "$GITHUB_STEP_SUMMARY"
+          test -n "$pages" && test "$pages" -ge 1 && test "$pages" -le 6
+          printf 'Relatorio SBC compilado: %s paginas (limite: 6)\n' "$pages" | tee artifacts/relatorio/paginas.txt
+          printf '## Relatorio SBC\nPDF compilado: **%s paginas** (maximo: 6).\n' "$pages" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload report and compilation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: entrega1-relatorio-sbc
+          name: entrega2-relatorio-sbc
           path: artifacts/relatorio/
           if-no-files-found: warn
           retention-days: 30
+
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e .
+      - name: Start cluster without artificial worker delay
+        env:
+          DEBUGMESH_BATCH_SIZE: auto
+          DEBUGMESH_WORKER_DELAY: "0"
+        run: docker compose up --build -d
+      - name: Wait for leader and workers
+        shell: bash
+        run: |
+          for i in $(seq 1 30); do
+            if python -m debugmesh submit --coordinator 127.0.0.1:50051 --file samples/ci_pipeline.log --wait --wait-timeout 5; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Compare sequential and distributed results
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/entrega2-benchmark
+          { git rev-parse HEAD; uname -a; lscpu; free -m; python --version; docker compose version; } > artifacts/entrega2-benchmark/environment.txt
+          for copies in 20 200 500; do
+            python scripts/benchmark_entrega2.py --coordinator 127.0.0.1:50051 --layout single-host --input-copies "$copies" --warmups 2 --repeats 7 --poll-ms 1 --min-workers 2 --output "artifacts/entrega2-benchmark/results-$copies.json"
+          done
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p artifacts/entrega2-benchmark
+          docker compose logs --no-color > artifacts/entrega2-benchmark/docker.log 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: entrega2-benchmark
+          path: artifacts/entrega2-benchmark/
+          retention-days: 30
+      - name: Shutdown
+        if: always()
+        run: docker compose down -v
