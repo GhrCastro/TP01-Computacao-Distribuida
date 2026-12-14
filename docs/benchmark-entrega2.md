@@ -46,3 +46,7 @@ Um coordenador e dois workers em processos distintos, todos em loopback e sem at
 A coluna sequencial é da execução da variante auto. Com 6.000 linhas, a rota distribuída ficou 6,56× mais rápida que a rota distribuída anterior, mas ainda 1,29× mais lenta que o sequencial. A medição não comprova speedup em LAN. Nesse analisador barato, serialização, transporte, escalonamento e polling pesam; a distribuição se justifica principalmente pela reatribuição após falha de worker e pela capacidade de espalhar processamento. Logs que já estão em várias máquinas ou análises mais pesadas são cenários a testar, não ganhos já demonstrados.
 
 Parar no primeiro resultado não preserva o contrato da análise completa: os lotes contêm linhas distintas e podem produzir diagnósticos diferentes. Um modo de triagem poderia retornar o primeiro achado crítico e cancelar cooperativamente o trabalho restante, mas seria uma métrica separada de tempo até o primeiro achado, não um speedup do mesmo resultado.
+
+## Validação automatizada da segunda entrega
+
+O GitHub Actions executa o benchmark contra dois coordenadores e três workers em Docker Compose, com atraso artificial zero e lotes adaptativos. São coletadas cargas de 240, 2.400 e 6.000 linhas, com duas rodadas de aquecimento e sete medições, no mesmo host. Os JSONs, informações da máquina e logs ficam no artefato `entrega2-benchmark`. Não há limiar obrigatório de speedup; o CI exige equivalência semântica dos diagnósticos e pelo menos dois workers observados. A comparação não mede escalabilidade entre máquinas físicas.

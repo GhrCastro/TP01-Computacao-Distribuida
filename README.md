@@ -1,8 +1,8 @@
 # Trabalho Prático - Computação Distribuída
 
-> ## Release: primeira entrega — 1º de novembro de 2026
+> ## DebugMesh — segunda entrega
 >
-> Nesta branch, o foco é entregar um sistema distribuído funcional com ao menos dois nós, comunicação por RPC/gRPC, relógios lógicos e eleição de líder. Também devemos produzir o relatório SBC de até 4 páginas com problema, arquitetura, requisitos implementados, desafios e responsabilidades do grupo.
+> A segunda entrega mantém gRPC, Lamport e eleição Bully e acrescenta recuperação de workers por tentativas limitadas, reatribuição de lotes e análise comparativa de desempenho. O relatório final utiliza o template SBC, até 6 páginas.
 >
 > Grupo composto por cinco integrantes, com responsabilidades organizadas nas seguintes frentes:
 >
@@ -93,7 +93,7 @@ Evoluir a base da primeira entrega com métodos adequados para tratamento de fal
 - Expandir o relatório para até **6 páginas**, mantendo e atualizando as seções da primeira entrega.
 - Detalhar o tratamento de falhas, testes, expansão escolhida, conclusão e melhorias futuras.
 - Enviar código-fonte e instruções de execução.
-- Realizar apresentação de até **10 minutos**, demonstrando arquitetura, funcionamento e resultados.
+- Realizar apresentação de até **8 minutos**, demonstrando arquitetura, funcionamento e resultados.
 
 ## Avaliação
 
@@ -115,3 +115,7 @@ Ferramentas de IA podem auxiliar a escrita, mas textos praticamente gerados de f
 
 - [Guia da Entrega 2: execução, falhas e demonstração](docs/entrega2.md)
 - [Benchmark reproduzível e interpretação](docs/benchmark-entrega2.md)
+
+- [Relatório da segunda entrega (fonte SBC, versão de revisão do grupo)](docs/relatorio-entrega2.tex)
+- [Evidências e checklist de validação](docs/evidencias-entrega2.md)
+- [GitHub Actions: testes, Docker Compose, benchmark e PDF](https://github.com/GhrCastro/TP01-Computacao-Distribuida/actions)

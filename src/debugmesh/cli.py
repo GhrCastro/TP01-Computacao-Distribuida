@@ -36,7 +36,7 @@ def _batch_size(value):
 
 
 def parser():
-    p=argparse.ArgumentParser(prog='debugmesh',description='DebugMesh Entrega 1')
+    p=argparse.ArgumentParser(prog='debugmesh',description='DebugMesh Entrega 2')
     sub=p.add_subparsers(dest='command',required=True)
     w=sub.add_parser('worker'); w.add_argument('--id',required=True); w.add_argument('--bind',required=True);w.add_argument('--delay',type=float,default=0)
     c=sub.add_parser('coordinator');c.add_argument('--id',required=True);c.add_argument('--bind',required=True);c.add_argument('--priority',required=True,type=int);c.add_argument('--peers',default='');c.add_argument('--workers',required=True);c.add_argument('--batch-size',type=_batch_size,default=3,help='lines per task, or auto to adapt to input size and workers');c.add_argument('--worker-timeout',type=float,default=3);c.add_argument('--election-timeout',type=float,default=0.8);c.add_argument('--max-task-attempts',type=int,default=3)

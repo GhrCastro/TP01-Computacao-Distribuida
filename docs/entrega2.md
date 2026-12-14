@@ -32,12 +32,12 @@ Para iniciar os processos diretamente, siga o [guia de rede](teste-multimaquinas
 
 O requisito adicional escolhido é a [análise de desempenho](benchmark-entrega2.md). O teste rápido no mesmo host valida o fluxo; para o relatório, registrem a topologia realmente usada e coletem as amostras do cenário da apresentação. Os atrasos artificiais dos workers no Compose ilustram paralelismo numa demo. Removam-nos para medir desempenho e anotem as condições de execução.
 
-Roteiro sugerido (até 10 minutos):
+Roteiro sugerido (até 8 minutos):
 
-1. 2 min: problema, coordenadores, eleição, workers, lotes e fluxo gRPC.
-2. 3 min: execução normal; depois desligar um worker e mostrar o mesmo lote reatribuído no log.
-3. 2 min: parar todos os workers para mostrar falha controlada; restaurá-los e demonstrar uma análise nova após troca de líder.
+1. 1,5 min: problema, coordenadores, eleição, workers, lotes e fluxo gRPC.
+2. 2 min: execução normal; depois desligar um worker e mostrar o mesmo lote reatribuído no log.
+3. 1,5 min: parar todos os workers para mostrar falha controlada; restaurá-los e demonstrar uma análise nova após troca de líder.
 4. 2 min: mostrar comparação sequencial/distribuída, verificar resultados equivalentes e explicar o custo da comunicação.
 5. 1 min: limitações e participação do grupo.
 
-O relatório final precisa ser redigido e revisado pelo grupo no template SBC (até 6 páginas). Não inclua números do ensaio final antes de coletá-los nem declare validação em dois hosts se só foram utilizados contêineres.
+O [relatório SBC](relatorio-entrega2.tex) preserva o texto-base do grupo e incorpora os dados preliminares já registrados. A equipe deve revisar e complementar contribuições e resultados antes da submissão. O CI publica o PDF e os resultados do benchmark como artefatos. Não declare execução em dois hosts se só foram utilizados contêineres.
