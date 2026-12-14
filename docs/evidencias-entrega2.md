@@ -13,8 +13,13 @@
 - [Actions](https://github.com/GhrCastro/TP01-Computacao-Distribuida/actions): o workflow da segunda entrega publica resultados pytest, evidências do Compose, PDF SBC de até seis páginas e benchmark JSON com informações do ambiente. A conclusão de cada execução deve ser consultada antes da entrega.
 - Falha de worker: reatribuição sem duplicar diagnósticos; todos indisponíveis: falha controlada; queda do líder: nova análise no substituto. Não há migração de jobs nem consenso sob partição.
 
+## Evidências da execução 49191502831
+
+- [GitHub Actions](https://github.com/GhrCastro/TP01-Computacao-Distribuida/actions/runs/49191502831): os jobs de testes em Python 3.11 e 3.12 e de benchmark passaram; os resultados foram registrados em [benchmark-entrega2.md](benchmark-entrega2.md).
+- 21 testes automatizados na revisão atual; 3 tamanhos de entrada e 7 repetições por tamanho, com diagnósticos equivalentes.
+
 ## Antes de entregar
 
-- Conferir os artefatos do CI da revisão final e incorporar as medições e configuração do ambiente ao relatório.
+- Medições do CI 49191502831 já incorporadas ao relatório e ao [benchmark](benchmark-entrega2.md). Conferir a compilação final e preservar os artefatos.
 - Grupo: confirmar contribuições individuais e desafios da segunda etapa; revisar o texto-base e gerar o PDF final.
 - Apresentação de até oito minutos e submissão no Canvas (PDF, código e instruções). Slides e ensaio ainda pendentes.

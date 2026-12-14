@@ -50,3 +50,15 @@ Parar no primeiro resultado não preserva o contrato da análise completa: os lo
 ## Validação automatizada da segunda entrega
 
 O GitHub Actions executa o benchmark contra dois coordenadores e três workers em Docker Compose, com atraso artificial zero e lotes adaptativos. São coletadas cargas de 240, 2.400 e 6.000 linhas, com duas rodadas de aquecimento e sete medições, no mesmo host. Os JSONs, informações da máquina e logs ficam no artefato `entrega2-benchmark`. Não há limiar obrigatório de speedup; o CI exige equivalência semântica dos diagnósticos e pelo menos dois workers observados. A comparação não mede escalabilidade entre máquinas físicas.
+
+## Resultados coletados — CI da Entrega 2
+
+[Execução 49191502831](https://github.com/GhrCastro/TP01-Computacao-Distribuida/actions/runs/49191502831), [artefato benchmark](https://github.com/GhrCastro/TP01-Computacao-Distribuida/actions/runs/49191502831/artifacts/16708592459). Commit `7662a8ce3e73a83d44ead0de72daf0982c34487a`; um host Linux x86-64 (runner GitHub), Python 3.12.16, gRPC 1.86.0, dois coordenadores e três workers em Compose, lotes adaptativos, atraso zero, polling de 1 ms, dois aquecimentos e sete medições por carga. SHA-256 do arquivo-base: `69835eae8df31c39993c2d6f8ec32562a4011ab252a8dc98d0a972e973df57f5`. CPU e RAM do runner e amostras brutas estão no artefato.
+
+| Linhas | Mediana sequencial (ms) | Mediana distribuída (ms) | Speedup |
+|---:|---:|---:|---:|
+| 240 | 1,444 | 11,133 | 0,130 |
+| 2.400 | 14,158 | 22,280 | 0,635 |
+| 6.000 | 35,135 | 48,074 | 0,731 |
+
+Todos os diagnósticos coincidiram em todas as rodadas; o requisito de pelo menos dois workers observados também foi satisfeito. As medidas incluem comunicação e coordenação e não demonstram ganho de velocidade sobre o sequencial nem execução em máquinas físicas distintas. A análise de desempenho está concluída para esta topologia de teste, aceita para demonstração em Docker conforme registro da primeira entrega.

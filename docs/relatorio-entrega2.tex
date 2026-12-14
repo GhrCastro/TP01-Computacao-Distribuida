@@ -62,7 +62,7 @@ O principal desafio foi definir contratos que permitissem execu\c{c}\~ao indepen
 O coordenador mantém o identificador da tarefa nas tentativas e alterna os workers em caso de indisponibilidade, timeout ou esgotamento de recursos. São permitidas três tentativas totais por padrão, configuráveis pela CLI. A agregação recebe apenas uma resposta bem-sucedida de cada tarefa; um worker atrasado pode terminar a computação sem duplicar o diagnóstico consolidado. Se todas as tentativas falharem, a análise recebe o estado \texttt{ANALYSIS\_FAILED}. Os eventos \texttt{task\_retry}, \texttt{task\_recovered} e \texttt{task\_exhausted} registram a recuperação e o esgotamento. A troca de líder permite novas submissões, mas não restaura análises mantidas em memória pelo líder anterior.
 
 \subsection{Validação}
-A execução 46998606999 do GitHub Actions, referente ao PR 19, aprovou os testes em Python 3.11 e 3.12 e a validação Docker Compose. Os novos testes verificam reatribuição por indisponibilidade e timeout, ausência de duplicação, limite de tentativas e preservação de diagnósticos com lotes adaptativos. O roteiro Compose verifica a operação com três workers, recuperação após desligar um worker, falha controlada quando todos estão indisponíveis e substituição do líder. As evidências e os comandos estão documentados no repositório. Não foi verificada execução em máquinas físicas distintas.
+A execução 46998606999 do GitHub Actions, referente ao PR 19, aprovou os testes em Python 3.11 e 3.12 e a validação Docker Compose. Na execução 49191502831, a suíte de 21 testes foi aprovada nas duas versões de Python. Os novos testes verificam reatribuição por indisponibilidade e timeout, ausência de duplicação, limite de tentativas e preservação de diagnósticos com lotes adaptativos. O roteiro Compose verifica a operação com três workers, recuperação após desligar um worker, falha controlada quando todos estão indisponíveis e substituição do líder. As evidências e os comandos estão documentados no repositório. Não foi verificada execução em máquinas físicas distintas.
 
 \subsection{Análise de desempenho}
 A comparação usa as mesmas linhas e o mesmo analisador determinístico, com verificação de igualdade dos diagnósticos, incluindo multiplicidade. O sequencial mede a análise local; o distribuído mede o caminho de ponta a ponta, incluindo comunicação gRPC, escalonamento, agregação e consultas de status. As otimizações incluem reutilização de canais e lotes adaptativos, de 3 a 256 linhas. O speedup é a razão entre as medianas sequencial e distribuída.
@@ -84,8 +84,23 @@ Linhas & Sequencial & Distribuído anterior & Distribuído otimizado\\
 
 Os dados preliminares registrados em \texttt{docs/benchmark-entrega2.md} usam dois workers e um coordenador em processos distintos no mesmo host, sem atraso artificial, com duas rodadas de aquecimento e sete repetições. Para 6.000 linhas, a rota otimizada foi 6,56 vezes mais rápida que a rota distribuída anterior, mas o speedup em relação ao sequencial foi 0,78. O custo de transporte e coordenação explica a necessidade de avaliar a distribuição também sob cargas mais complexas. O experimento não comprova escalabilidade em LAN.
 
-% REVISÃO DO GRUPO: acrescentar os resultados finais do artefato entrega2-benchmark
-% (CPU, SO, configuração, medianas e speedup) ou do ensaio do grupo; indicar a topologia real.
+\begin{table}[h]
+\centering
+\small
+\caption{Benchmark em Docker Compose no CI (medianas em ms).}
+\begin{tabular}{rrrr}
+\toprule
+Linhas & Sequencial & Distribuído & Speedup\\
+\midrule
+240 & 1,44 & 11,13 & 0,130\\
+2.400 & 14,16 & 22,28 & 0,635\\
+6.000 & 35,13 & 48,07 & 0,731\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A execução 49191502831 do GitHub Actions realizou o benchmark em um host Linux x86-64, com dois coordenadores e três workers em contêineres, Python 3.12.16 e gRPC 1.86.0, sem atraso artificial, com lotes adaptativos e polling de 1 ms. Foram descartadas duas rodadas de aquecimento e medidas sete repetições por carga. Os diagnósticos foram equivalentes ao sequencial em todas as rodadas. As informações de CPU e memória, amostras brutas e logs constam do artefato \texttt{entrega2-benchmark} da execução. O speedup aumentou com o volume de entrada, mas permaneceu inferior a 1; a comparação inclui o custo de RPC e agregação, e não representa medições em hosts físicos distintos.
+
 % Atualizar os desafios e as contribuições individuais da segunda etapa com os próprios integrantes.
 
 \section{Participa\c{c}\~ao dos integrantes e considera\c{c}\~oes finais}
